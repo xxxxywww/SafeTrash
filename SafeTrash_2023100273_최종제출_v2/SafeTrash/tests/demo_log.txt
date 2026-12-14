@@ -1,0 +1,120 @@
+make: Entering directory '/mnt/data/SafeTrash'
+rm -f safetrash safetrash-test
+make: Leaving directory '/mnt/data/SafeTrash'
+make: Entering directory '/mnt/data/SafeTrash'
+gcc -D_GNU_SOURCE -Iinclude -std=c11 -O2 -Wall -Wextra -Wpedantic src/io.c src/lock.c src/main.c src/metadata.c src/recovery.c src/trash.c -o safetrash
+gcc -D_GNU_SOURCE -Iinclude -std=c11 -O2 -Wall -Wextra -Wpedantic -DSAFETRASH_TEST src/io.c src/lock.c src/main.c src/metadata.c src/recovery.c src/trash.c -o safetrash-test
+make: Leaving directory '/mnt/data/SafeTrash'
+
+===== 1. 정상 삭제 / 목록 / 복원 =====
++ cat report.txt 
+Hello SafeTrash
++ safetrash delete report.txt
+Deleted ID: aa1932735bd70bbbb0209d4a32cac999
++ /mnt/data/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+aa1932735bd70bbbb0209d4a32cac999	2026-12-13 11:15:30	/tmp/safetrash-demo.0jEfcF/report.txt
++ cat /tmp/safetrash-demo.0jEfcF/.safetrash/files/aa1932735bd70bbbb0209d4a32cac999 
+Hello SafeTrash
++ /mnt/data/SafeTrash/safetrash restore aa1932735bd70bbbb0209d4a32cac999 
+Restored ID: aa1932735bd70bbbb0209d4a32cac999
++ cat report.txt 
+Hello SafeTrash
++ /mnt/data/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+
+===== 2. 복원 충돌 및 잘못된 입력 =====
++ safetrash delete report.txt
+Deleted ID: f8b5b7695fd44beb30e73aa3ec1fe3e4
++ /mnt/data/SafeTrash/safetrash restore f8b5b7695fd44beb30e73aa3ec1fe3e4 
+restore: File exists
+예상된 오류 반환
++ cat report.txt 
+New file
++ cat /tmp/safetrash-demo.0jEfcF/.safetrash/files/f8b5b7695fd44beb30e73aa3ec1fe3e4 
+Hello SafeTrash
++ /mnt/data/SafeTrash/safetrash delete missing.txt 
+delete: No such file or directory
+예상된 오류 반환
++ /mnt/data/SafeTrash/safetrash delete . 
+delete: Invalid argument
+예상된 오류 반환
++ /mnt/data/SafeTrash/safetrash restore invalid_id 
+restore: Invalid argument
+예상된 오류 반환
++ mv report.txt new_report.txt 
++ /mnt/data/SafeTrash/safetrash restore f8b5b7695fd44beb30e73aa3ec1fe3e4 
+Restored ID: f8b5b7695fd44beb30e73aa3ec1fe3e4
++ cat report.txt new_report.txt 
+Hello SafeTrash
+New file
+
+===== 3. 영구 삭제 취소 / 확정 =====
++ safetrash delete new_report.txt
+Deleted ID: 357a9c86d43005075d8eb4379729e32c
++ /mnt/data/SafeTrash/safetrash purge 357a9c86d43005075d8eb4379729e32c 
+Permanently delete 357a9c86d43005075d8eb4379729e32c? [y/N] Cancelled
++ /mnt/data/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+357a9c86d43005075d8eb4379729e32c	2026-12-13 11:15:30	/tmp/safetrash-demo.0jEfcF/new_report.txt
++ /mnt/data/SafeTrash/safetrash purge 357a9c86d43005075d8eb4379729e32c 
+Permanently delete 357a9c86d43005075d8eb4379729e32c? [y/N] Purged ID: 357a9c86d43005075d8eb4379729e32c
++ /mnt/data/SafeTrash/safetrash restore 357a9c86d43005075d8eb4379729e32c 
+restore: No such file or directory
+예상된 오류 반환
+
+===== 4. 두 프로세스 동시 삭제 =====
++ /mnt/data/SafeTrash/safetrash delete folder1/test.txt 
++ /mnt/data/SafeTrash/safetrash delete folder2/test.txt 
+Deleted ID: 3a2670e5e653f5740b16070e7bdcedc3
+Deleted ID: 1b1d35d01168621202137b346a115dd7
++ /mnt/data/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+3a2670e5e653f5740b16070e7bdcedc3	2026-12-13 11:15:30	/tmp/safetrash-demo.0jEfcF/folder1/test.txt
+1b1d35d01168621202137b346a115dd7	2026-12-13 11:15:30	/tmp/safetrash-demo.0jEfcF/folder2/test.txt
++ /mnt/data/SafeTrash/safetrash restore 3a2670e5e653f5740b16070e7bdcedc3 
+Restored ID: 3a2670e5e653f5740b16070e7bdcedc3
++ /mnt/data/SafeTrash/safetrash restore 1b1d35d01168621202137b346a115dd7 
+Restored ID: 1b1d35d01168621202137b346a115dd7
++ cat folder1/test.txt folder2/test.txt 
+File A
+File B
+
+===== 5. 이동 직후 SIGKILL / 재실행 복구 =====
++ SAFETRASH_TEST_STOP=delete-after-move safetrash-test delete crash.txt &
+TEST STOP delete-after-move pid=1423
++ kill -KILL 1423 
++ /mnt/data/SafeTrash/safetrash list 
+recovered 800490b6510d39058d28298908bd750f
+ID	Deleted (UTC)	Original path
+800490b6510d39058d28298908bd750f	2026-12-13 11:15:30	/tmp/safetrash-demo.0jEfcF/crash.txt
++ /mnt/data/SafeTrash/safetrash restore 800490b6510d39058d28298908bd750f 
+Restored ID: 800490b6510d39058d28298908bd750f
++ cat crash.txt 
+Crash recovery data
+
+===== 6. 전체 자동 테스트 (15개) =====
++ make -C /mnt/data/SafeTrash test 
+make: Entering directory '/mnt/data/SafeTrash'
+python3 tests/run_tests.py
+TEST-01 PASS: 원본 없음, 바이너리 내용 일치, 메타데이터 생성; 공백·개행 경로 표시 확인
+TEST-02 PASS: 서로 다른 ID 2개, 원본 절대 경로와 UTC 삭제 시각 2개 출력
+TEST-03 PASS: 원본 내용 일치, 보관 파일과 메타데이터 제거
+TEST-04 PASS: 충돌 오류, 기존 파일·보관 파일 유지; 충돌 해소 후 복원 성공
+TEST-05 PASS: y 입력 후 파일·기록 제거, 복원 거부
+TEST-06 PASS: n 및 EOF 입력 모두 취소; 파일·기록 유지
+TEST-07 PASS: 두 프로세스 성공, 서로 다른 ID, A/B 내용 보존
+TEST-08 PASS: rename 직후 SIGKILL; 재실행 목록 복구 및 원본 복원 성공
+TEST-09 PASS: 복원 이동 직후 SIGKILL; 원본 보존 및 기록 정리
+TEST-10 PASS: 없는 경로·심볼릭 링크·디렉터리·잘못된 ID 거부, 원본 유지
+TEST-11 PASS: 3바이트 단위 읽기·쓰기 및 반복 EINTR 주입 후 삭제·목록·복원 성공
+TEST-12 PASS: 잠금 대기 SIGTERM=143, 확인 대기 SIGINT=130; 이후 잠금·파일 정상
+TEST-13 PASS: /dev/shm의 다른 장치 파일 거부, 원본 내용 유지
+TEST-14 PASS: unlink 직후 SIGKILL; 재실행 후 기록 제거 확인
+TEST-15 PARTIAL: 권한 오류·원본 보존·재실행 잠금 확인 성공; strace 미설치로 FD 추적 미검증
+SUMMARY {'PASS': 14, 'FAIL': 0, 'PARTIAL': 1, 'SKIP': 0}
+make: Leaving directory '/mnt/data/SafeTrash'
+
+시연 종료. 테스트 결과는 tests/results.json에 기록됩니다.
+
+시연용 HOME: /tmp/safetrash-demo.0jEfcF (확인 후 직접 정리)
