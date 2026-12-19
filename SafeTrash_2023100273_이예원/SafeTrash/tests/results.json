@@ -1,0 +1,117 @@
+[
+  {
+    "id": "TEST-01",
+    "status": "PASS",
+    "detail": "원본 없음, 바이너리 내용 일치, 메타데이터 생성; 공백·개행 경로 표시 확인"
+  },
+  {
+    "id": "TEST-02",
+    "status": "PASS",
+    "detail": "서로 다른 ID 2개, 원본 절대 경로와 UTC 삭제 시각 2개 출력"
+  },
+  {
+    "id": "TEST-03",
+    "status": "PASS",
+    "detail": "원본 내용 일치, 보관 파일과 메타데이터 제거"
+  },
+  {
+    "id": "TEST-04",
+    "status": "PASS",
+    "detail": "충돌 오류, 기존 파일·보관 파일 유지; 충돌 해소 후 복원 성공"
+  },
+  {
+    "id": "TEST-05",
+    "status": "PASS",
+    "detail": "y 입력 후 파일·기록 제거, 복원 거부"
+  },
+  {
+    "id": "TEST-06",
+    "status": "PASS",
+    "detail": "n 및 EOF 입력 모두 취소; 파일·기록 유지"
+  },
+  {
+    "id": "TEST-07",
+    "status": "PASS",
+    "detail": "두 프로세스 성공, 서로 다른 ID, A/B 내용 보존"
+  },
+  {
+    "id": "TEST-08",
+    "status": "PASS",
+    "detail": "rename 직후 SIGKILL; 재실행 목록 복구 및 원본 복원 성공"
+  },
+  {
+    "id": "TEST-09",
+    "status": "PASS",
+    "detail": "복원 이동 직후 SIGKILL; 원본 보존 및 기록 정리"
+  },
+  {
+    "id": "TEST-10",
+    "status": "PASS",
+    "detail": "없는 경로·심볼릭 링크·디렉터리·잘못된 ID 거부, 원본 유지"
+  },
+  {
+    "id": "TEST-11",
+    "status": "PASS",
+    "detail": "3바이트 단위 읽기·쓰기 및 반복 EINTR 주입 후 삭제·목록·복원 성공"
+  },
+  {
+    "id": "TEST-12",
+    "status": "PASS",
+    "detail": "잠금 대기 SIGTERM=143, 확인 대기 SIGINT=130; 이후 잠금·파일 정상"
+  },
+  {
+    "id": "TEST-13",
+    "status": "PASS",
+    "detail": "/dev/shm의 다른 장치 파일 거부, 원본 내용 유지"
+  },
+  {
+    "id": "TEST-14",
+    "status": "PASS",
+    "detail": "unlink 직후 SIGKILL; 재실행 후 기록 제거 확인"
+  },
+  {
+    "id": "TEST-15",
+    "status": "PARTIAL",
+    "detail": "권한 오류·원본 보존·재실행 잠금 확인 성공; 실행 환경의 ptrace 제한으로 FD 추적 미검증"
+  },
+  {
+    "id": "TEST-16",
+    "status": "PASS",
+    "detail": "사용자 경로 설치·재설치, PATH 명령 실행, 심볼릭 링크 목적지 거부 및 휴지통 데이터 미변경"
+  },
+  {
+    "id": "TEST-17",
+    "status": "PASS",
+    "detail": "기본 무제한, 한도 영속 저장·비활성화, 사용량 미만 설정·잘못된 입력 거부"
+  },
+  {
+    "id": "TEST-18",
+    "status": "PASS",
+    "detail": "1 MiB 초과 시 가장 먼저 삭제된 항목 1개 영구 삭제; 나머지 내용·복원 정상"
+  },
+  {
+    "id": "TEST-19",
+    "status": "PASS",
+    "detail": "한도 초과 단일 파일 거부; 원본 및 기존 보관 파일 모두 유지"
+  },
+  {
+    "id": "TEST-20",
+    "status": "PASS",
+    "detail": "한도와 같은 사용량은 유지; 추가 파일로 초과 시 오래된 두 항목 정리; off 전환 후 자동 삭제 없음"
+  },
+  {
+    "id": "TEST-21",
+    "status": "PASS",
+    "detail": "동시 삭제 2건 직렬화, 최종 한도 이내, 파일과 메타데이터 일치"
+  },
+  {
+    "id": "TEST-22",
+    "status": "PASS",
+    "detail": "자동 정리 중 강제 종료, PURGE_PENDING 복구 및 신규 파일 원본 복원 성공"
+  },
+  {
+    "id": "TEST-23",
+    "status": "PASS",
+    "detail": "고아 파일·손상 설정 발견 시 자동 영구 삭제 차단 및 원본 보존"
+  }
+]

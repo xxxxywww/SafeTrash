@@ -1,0 +1,164 @@
+make: Entering directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+rm -f safetrash safetrash-test
+make: Leaving directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+make: Entering directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+gcc -D_GNU_SOURCE -Iinclude -std=c11 -O2 -Wall -Wextra -Wpedantic src/capacity.c src/io.c src/lock.c src/main.c src/metadata.c src/recovery.c src/trash.c -o safetrash
+gcc -D_GNU_SOURCE -Iinclude -std=c11 -O2 -Wall -Wextra -Wpedantic -DSAFETRASH_TEST src/capacity.c src/io.c src/lock.c src/main.c src/metadata.c src/recovery.c src/trash.c -o safetrash-test
+make: Leaving directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+
+===== 1. 정상 삭제 / 목록 / 복원 =====
++ cat report.txt 
+Hello SafeTrash
++ safetrash delete report.txt
+Deleted ID: d89fefa54571f3df6bd5cdd1ba2934e6
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+d89fefa54571f3df6bd5cdd1ba2934e6	2026-12-19 07:25:13	/tmp/safetrash-demo.i8vXyl/report.txt
++ cat /tmp/safetrash-demo.i8vXyl/.safetrash/files/d89fefa54571f3df6bd5cdd1ba2934e6 
+Hello SafeTrash
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore d89fefa54571f3df6bd5cdd1ba2934e6 
+Restored ID: d89fefa54571f3df6bd5cdd1ba2934e6
++ cat report.txt 
+Hello SafeTrash
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+
+===== 2. 복원 충돌 및 잘못된 입력 =====
++ safetrash delete report.txt
+Deleted ID: d8012266376f031a3723460cd029eaef
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore d8012266376f031a3723460cd029eaef 
+restore: File exists
+예상된 오류 반환
++ cat report.txt 
+New file
++ cat /tmp/safetrash-demo.i8vXyl/.safetrash/files/d8012266376f031a3723460cd029eaef 
+Hello SafeTrash
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash delete missing.txt 
+delete: No such file or directory
+예상된 오류 반환
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash delete . 
+delete: Invalid argument
+예상된 오류 반환
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore invalid_id 
+restore: Invalid argument
+예상된 오류 반환
++ mv report.txt new_report.txt 
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore d8012266376f031a3723460cd029eaef 
+Restored ID: d8012266376f031a3723460cd029eaef
++ cat report.txt new_report.txt 
+Hello SafeTrash
+New file
+
+===== 3. 영구 삭제 취소 / 확정 =====
++ safetrash delete new_report.txt
+Deleted ID: 02c430ebdd58b47f208db2907e260378
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash purge 02c430ebdd58b47f208db2907e260378 
+Permanently delete 02c430ebdd58b47f208db2907e260378? [y/N] Cancelled
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+02c430ebdd58b47f208db2907e260378	2026-12-19 07:25:13	/tmp/safetrash-demo.i8vXyl/new_report.txt
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash purge 02c430ebdd58b47f208db2907e260378 
+Permanently delete 02c430ebdd58b47f208db2907e260378? [y/N] Purged ID: 02c430ebdd58b47f208db2907e260378
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore 02c430ebdd58b47f208db2907e260378 
+restore: No such file or directory
+예상된 오류 반환
+
+===== 4. 두 프로세스 동시 삭제 =====
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash delete folder1/test.txt 
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash delete folder2/test.txt 
+Deleted ID: 51f9128b1cf7266535ad14c0c6366880
+Deleted ID: 06e9e796d899e9b5cf6fb91e52d5ea92
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash list 
+ID	Deleted (UTC)	Original path
+06e9e796d899e9b5cf6fb91e52d5ea92	2026-12-19 07:25:13	/tmp/safetrash-demo.i8vXyl/folder2/test.txt
+51f9128b1cf7266535ad14c0c6366880	2026-12-19 07:25:13	/tmp/safetrash-demo.i8vXyl/folder1/test.txt
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore 06e9e796d899e9b5cf6fb91e52d5ea92 
+Restored ID: 06e9e796d899e9b5cf6fb91e52d5ea92
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore 51f9128b1cf7266535ad14c0c6366880 
+Restored ID: 51f9128b1cf7266535ad14c0c6366880
++ cat folder1/test.txt folder2/test.txt 
+File A
+File B
+
+===== 5. 이동 직후 SIGKILL / 재실행 복구 =====
++ SAFETRASH_TEST_STOP=delete-after-move safetrash-test delete crash.txt &
+TEST STOP delete-after-move pid=86
++ kill -KILL 86 
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash list 
+recovered 7e346e0390f5978c23a75e579da06e19
+ID	Deleted (UTC)	Original path
+7e346e0390f5978c23a75e579da06e19	2026-12-19 07:25:13	/tmp/safetrash-demo.i8vXyl/crash.txt
++ /workspace/scratch/094f14d67595/work_v3/SafeTrash/safetrash restore 7e346e0390f5978c23a75e579da06e19 
+Restored ID: 7e346e0390f5978c23a75e579da06e19
++ cat crash.txt 
+Crash recovery data
+
+===== 6. 교수님 피드백: 설치 및 용량 관리 =====
++ env PREFIX=/tmp/safetrash-demo.i8vXyl/.local bash /workspace/scratch/094f14d67595/work_v3/SafeTrash/install.sh 
+make: Entering directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+gcc -D_GNU_SOURCE -Iinclude -std=c11 -O2 -Wall -Wextra -Wpedantic src/capacity.c src/io.c src/lock.c src/main.c src/metadata.c src/recovery.c src/trash.c -o safetrash
+make: Leaving directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+Installed: /tmp/safetrash-demo.i8vXyl/.local/bin/safetrash
+If needed, add to PATH: export PATH=/tmp/safetrash-demo.i8vXyl/.local/bin:$PATH
+Verify: safetrash --help
+Uninstall (keeps trash data): rm -- /tmp/safetrash-demo.i8vXyl/.local/bin/safetrash
++ safetrash --help 
+Usage: safetrash delete PATH | list | restore ID | purge ID | capacity [MIB|off]
++ safetrash capacity 
+Used: 0 bytes (0 items)
+Limit: off (unlimited)
++ safetrash capacity 1 
+warning: capacity enabled; future deletes may permanently purge the oldest items
+Used: 0 bytes (0 items)
+Limit: 1048576 bytes
++ safetrash delete old.txt 
+Deleted ID: aaaf8e2087618301cca8c0f2ce44e148
++ safetrash delete middle.txt 
+Deleted ID: 76949692e7b4aa04bae74bbf43568e4c
++ safetrash delete newest.txt 
+Auto-purged ID: aaaf8e2087618301cca8c0f2ce44e148 (450000 bytes)
+Deleted ID: 2889bdbdd1b9a1211f9f5c3ce6b45469
++ safetrash list 
+ID	Deleted (UTC)	Original path
+2889bdbdd1b9a1211f9f5c3ce6b45469	2026-12-19 07:25:14	/tmp/safetrash-demo.i8vXyl/newest.txt
+76949692e7b4aa04bae74bbf43568e4c	2026-12-19 07:25:14	/tmp/safetrash-demo.i8vXyl/middle.txt
++ safetrash capacity 
+Used: 900000 bytes (2 items)
+Limit: 1048576 bytes
++ safetrash capacity off 
+Used: 900000 bytes (2 items)
+Limit: off (unlimited)
+
+===== 7. 전체 자동 테스트 (23개) =====
++ make -C /workspace/scratch/094f14d67595/work_v3/SafeTrash test 
+make: Entering directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+python3 tests/run_tests.py
+TEST-01 PASS: 원본 없음, 바이너리 내용 일치, 메타데이터 생성; 공백·개행 경로 표시 확인
+TEST-02 PASS: 서로 다른 ID 2개, 원본 절대 경로와 UTC 삭제 시각 2개 출력
+TEST-03 PASS: 원본 내용 일치, 보관 파일과 메타데이터 제거
+TEST-04 PASS: 충돌 오류, 기존 파일·보관 파일 유지; 충돌 해소 후 복원 성공
+TEST-05 PASS: y 입력 후 파일·기록 제거, 복원 거부
+TEST-06 PASS: n 및 EOF 입력 모두 취소; 파일·기록 유지
+TEST-07 PASS: 두 프로세스 성공, 서로 다른 ID, A/B 내용 보존
+TEST-08 PASS: rename 직후 SIGKILL; 재실행 목록 복구 및 원본 복원 성공
+TEST-09 PASS: 복원 이동 직후 SIGKILL; 원본 보존 및 기록 정리
+TEST-10 PASS: 없는 경로·심볼릭 링크·디렉터리·잘못된 ID 거부, 원본 유지
+TEST-11 PASS: 3바이트 단위 읽기·쓰기 및 반복 EINTR 주입 후 삭제·목록·복원 성공
+TEST-12 PASS: 잠금 대기 SIGTERM=143, 확인 대기 SIGINT=130; 이후 잠금·파일 정상
+TEST-13 PASS: /dev/shm의 다른 장치 파일 거부, 원본 내용 유지
+TEST-14 PASS: unlink 직후 SIGKILL; 재실행 후 기록 제거 확인
+TEST-15 PARTIAL: 권한 오류·원본 보존·재실행 잠금 확인 성공; 실행 환경의 ptrace 제한으로 FD 추적 미검증
+TEST-16 PASS: 사용자 경로 설치·재설치, PATH 명령 실행, 심볼릭 링크 목적지 거부 및 휴지통 데이터 미변경
+TEST-17 PASS: 기본 무제한, 한도 영속 저장·비활성화, 사용량 미만 설정·잘못된 입력 거부
+TEST-18 PASS: 1 MiB 초과 시 가장 먼저 삭제된 항목 1개 영구 삭제; 나머지 내용·복원 정상
+TEST-19 PASS: 한도 초과 단일 파일 거부; 원본 및 기존 보관 파일 모두 유지
+TEST-20 PASS: 한도와 같은 사용량은 유지; 추가 파일로 초과 시 오래된 두 항목 정리; off 전환 후 자동 삭제 없음
+TEST-21 PASS: 동시 삭제 2건 직렬화, 최종 한도 이내, 파일과 메타데이터 일치
+TEST-22 PASS: 자동 정리 중 강제 종료, PURGE_PENDING 복구 및 신규 파일 원본 복원 성공
+TEST-23 PASS: 고아 파일·손상 설정 발견 시 자동 영구 삭제 차단 및 원본 보존
+SUMMARY {'PASS': 22, 'FAIL': 0, 'PARTIAL': 1, 'SKIP': 0}
+make: Leaving directory '/workspace/scratch/094f14d67595/work_v3/SafeTrash'
+
+시연 종료. 테스트 결과는 tests/results.json에 기록됩니다.
+
+시연용 HOME: /tmp/safetrash-demo.i8vXyl (확인 후 직접 정리)

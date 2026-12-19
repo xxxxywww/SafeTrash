@@ -1,0 +1,361 @@
+% !TEX program = xelatex
+% 제공된 팀명_report.tex 기반. DB 미사용 프로젝트에 맞추어 장을 구성하였다.
+% 컴파일: docs/에서 xelatex SafeTrash_report.tex 를 두 번 실행한다.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifXeTeX\else
+  \errmessage{Compile this file with XeLaTeX. On Overleaf, set the compiler to XeLaTeX}
+  \csname @@end\endcsname
+\fi
+
+% 제공된 템플릿의 한글 설정을 유지하되, ko.TeX가 없는 XeLaTeX에서도
+% Noto CJK 글꼴로 컴파일 가능한 대체 경로를 둔다.
+\IfFileExists{kotex.sty}{%
+  \usepackage[hangul]{kotex}
+  \IfFontExistsTF{Noto Serif CJK KR}{%
+    \setmainhangulfont{Noto Serif CJK KR}
+    \setsanshangulfont{Noto Sans CJK KR}
+    \setmonohangulfont{Noto Sans Mono CJK KR}
+    \setmainfont{Noto Serif CJK KR}
+    \setsansfont{Noto Sans CJK KR}
+    \setmonofont{Noto Sans Mono CJK KR}
+  }{}
+}{%
+  \usepackage{fontspec}
+  \setmainfont{Noto Serif CJK KR}
+  \setsansfont{Noto Sans CJK KR}
+  \setmonofont{Noto Sans Mono CJK KR}
+  \XeTeXlinebreaklocale "ko"
+  \XeTeXlinebreakskip=0pt plus 1pt
+  \renewcommand{\contentsname}{목차}
+  \renewcommand{\figurename}{그림}
+  \renewcommand{\tablename}{표}
+}
+\usepackage[margin=25mm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{fvextra}
+\usepackage[hidelinks]{hyperref}
+\fvset{frame=single, framesep=2mm, fontsize=\small, breaklines=true}
+\setcounter{tocdepth}{1}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\linespread{1.12}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.25}
+\graphicspath{{./}{docs/}}
+
+\title{시스템프로그래밍(캡스톤디자인)\\텀프로젝트 최종 보고서\\[6pt]\large SafeTrash v3 -- Linux 스마트 휴지통}
+\author{팀명: SafeTrash \quad 이예원 (2023100273)}
+\date{2026년 12월 19일}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+\section{개요}
+\subsection{주제와 목적}
+Linux 명령행에서 파일을 삭제할 때 일반적인 \texttt{rm} 명령은 디렉터리 항목을 제거하므로 휴지통에서 다시 복원하는 방식이 기본으로 제공되지 않는다. SafeTrash는 실수로 파일을 삭제하는 상황을 줄이기 위해 일반 파일을 사용자 전용 휴지통으로 이동하고, 고유 ID와 원래 절대 경로, 삭제 시각을 기록하는 명령행 도구이다. 사용자는 저장된 파일을 목록에서 확인하고 원래 위치로 복원하거나 영구 삭제할 수 있다. 공유 저장소에 동시에 접근하거나 작업 도중 프로세스가 중단되는 상황에서도 데이터 손실을 최소화하도록 설계했다. 최종 시연 피드백을 반영하여 설치 편의성과 휴지통 용량 관리 기능을 추가하였다.
+
+\subsection{주요 기능}
+\begin{itemize}
+  \item \textbf{파일 삭제 및 목록 조회:} 파일을 휴지통으로 이동하고 고유 ID, 원래 위치, 삭제 시각(UTC)을 출력한다.
+  \item \textbf{복원 및 영구 삭제:} 고유 ID로 원래 경로에 복원하되 기존 파일을 덮어쓰지 않으며, 수동 영구 삭제는 사용자 확인 후 진행한다.
+  \item \textbf{동시 접근 및 중단 복구:} \texttt{fcntl} 배타 잠금과 상태 기반 메타데이터로 충돌을 방지하고 미완료 작업을 재검사한다.
+  \item \textbf{사용자 단위 설치:} \texttt{install.sh}를 통해 일반 실행 파일을 \texttt{\textasciitilde/.local/bin}에 설치하고 PATH에서 실행할 수 있다.
+  \item \textbf{용량 관리:} 사용자가 설정한 한도를 초과할 경우 오래된 보관 파일부터 영구 삭제한다. 기본 설정은 자동 삭제 비활성화이다.
+\end{itemize}
+
+\subsection{실행 환경}
+\begin{center}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+항목 & 내용 \\
+\midrule
+사용 언어 & C11 (응용 프로그램), Bash (설치 및 시연), Python 3 (테스트) \\
+빌드 및 실행 & GCC, GNU Make; Linux 또는 Windows WSL2 Ubuntu \\
+라이브러리 및 API & C 표준 라이브러리, POSIX I/O 및 Linux 시스템 호출; 별도 외부 라이브러리 불필요 \\
+지원 조건 & 동일 파일시스템 일반 파일, \texttt{renameat2(RENAME\_NOREPLACE)} 지원 \\
+v3 실측 환경 & Debian 13, Linux 6.18.64, GCC 14.2.0, Python 3.12.16 \\
+테스트 환경 & 개인 데이터와 분리한 임시 HOME; FD 확인은 strace 및 ptrace 허용 환경 필요 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\clearpage
+\section{요구사항과 사용자 시나리오}
+\subsection{요구사항}
+최종 요구사항은 명세서의 Requirement 및 Feature 시트를 기준으로 정리하였다. REQ-08부터 REQ-10까지는 최종 시연 후 교수님 피드백을 반영한 추가 요구사항이다.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{l X l}
+\toprule
+ID & 요구사항 & 관련 기능 \\
+\midrule
+REQ-01 & 안전한 삭제 — 일반 파일을 휴지통으로 이동하고 절대 경로와 삭제 시각을 기록한다. & FEAT-01 \\
+REQ-02 & 목록 조회 — ACTIVE 항목의 ID, 원래 경로, 삭제 시각을 출력한다. & FEAT-02 \\
+REQ-03 & 파일 복원 — ID로 원래 경로에 복원하며 기존 파일을 덮어쓰지 않는다. & FEAT-03 \\
+REQ-04 & 영구 삭제 — ID와 사용자 확인을 받아 보관 파일 및 기록을 제거한다. & FEAT-04 \\
+REQ-05 & 동시 접근 보호 — 공통 fcntl 잠금 및 고유 ID로 충돌을 방지한다. & FEAT-05 \\
+REQ-06 & 중단 복구 — 작업 상태를 기록하고 다음 실행 시 미완료 작업을 검사한다. & FEAT-06 \\
+REQ-07 & 오류 및 자원 관리 — 실패 반환값, 부분 I/O, EOF, EINTR, 시그널 및 FD 정리를 처리한다. & FEAT-07 \\
+REQ-08 & 설치 편의성 — install.sh로 사용자 전용 경로에 CLI를 설치하고 PATH에서 실행할 수 있어야 한다. & FEAT-08 \\
+REQ-09 & 휴지통 용량 설정 — 기본 무제한, 양의 정수 MiB 한도 설정·조회·해제를 지원하고 설정을 유지한다. & FEAT-09 \\
+REQ-10 & 용량 초과 자동 정리 — 한도 초과 시 기존 항목을 삭제 시각 순서로 영구 삭제하며 새 파일·잘못된 입력·손상 기록을 보호한다. & FEAT-10 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\subsection*{피드백 반영 내역}
+\begin{tabularx}{\linewidth}{p{35mm} X p{23mm}}
+\toprule
+피드백 & 구현 내용 & 테스트 \\
+\midrule
+설치 및 다운로드 편의성 & GitHub에서 내려받은 소스를 빌드하여 사용자 전용 CLI 경로에 설치하고 PATH 사용 방법을 안내한다. & TEST-16 \\
+휴지통 용량 관리 & 용량 조회, 설정, 해제 및 초과 시 삭제 시각이 오래된 항목부터 정리하는 기능을 구현하였다. & TEST-17--23 \\
+\bottomrule
+\end{tabularx}
+
+\clearpage
+\subsection{사용자 시나리오}
+\paragraph{SC-01. 실수로 삭제한 파일 복원 (정상)}
+과제 파일을 잘못 삭제한 사용자는 \texttt{safetrash delete report.txt}를 실행한다. 파일과 메타데이터가 휴지통에 저장되고, \texttt{list}에서 ID를 확인하여 \texttt{restore ID}로 복원한다. 파일 내용은 그대로이고 보관 파일과 기록은 제거된다.
+
+\paragraph{SC-02. 복원 대상 경로 충돌 (예외)}
+휴지통에 보관된 파일의 원래 위치에 새 파일이 존재하는 상태에서 복원을 요청한다. 시스템은 오류를 반환하고 두 파일 모두 보존한다. 사용자가 새 파일을 다른 경로로 옮긴 뒤 복원하면 정상 처리된다.
+
+\paragraph{SC-03. 동시 삭제 및 비정상 종료 (예외)}
+두 프로세스가 서로 다른 경로의 동일 이름 파일을 동시에 삭제하면 공통 잠금으로 작업을 직렬화하고 다른 ID를 발급한다. 이동 직후 테스트 프로세스를 강제 종료해도 다음 실행에서 미완료 상태를 검사하여 파일이 보관되어 있으면 목록에 복구한다.
+
+\paragraph{SC-04. 영구 삭제 (정상)}
+목록에서 삭제할 ID를 선택하여 \texttt{purge ID}를 실행한다. y를 입력하면 보관 파일과 기록이 제거되어 복원이 불가능하다. n 또는 EOF 입력 시에는 취소한다.
+
+\paragraph{SC-05. 설치 후 CLI 사용 (정상, 피드백)}
+소스를 내려받거나 압축을 해제하고 \texttt{bash install.sh}를 실행한다. 사용자 경로를 PATH에 추가하면 프로젝트 폴더 밖에서도 \texttt{safetrash list} 등을 실행할 수 있으며 기존 보관 데이터는 유지된다.
+
+\paragraph{SC-06. 용량 초과 시 오래된 파일 정리 (정상, 피드백)}
+빈 임시 휴지통에서 1 MiB 한도를 설정한 후 각각 450,000바이트인 A, B, C 파일을 순서대로 삭제한다. C가 보관된 뒤 1,350,000바이트로 한도를 초과하여 A가 자동 영구 삭제된다. B와 C는 유지되고 사용량은 900,000바이트이다.
+
+\paragraph{SC-07. 한도보다 큰 파일 또는 손상된 저장소 (예외, 피드백)}
+1 MiB보다 큰 새 파일을 보관하려 하면 이동 및 자동 정리를 거부하여 원본과 기존 파일을 보호한다. 현재 사용량보다 낮은 한도 설정, 잘못된 값 또는 연결되지 않은 보관 파일 등 비정상 상태도 거부한다.
+
+\clearpage
+\subsection{UML 다이어그램}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{usecase.pdf}
+  \caption{유스케이스 다이어그램 (v3)}
+  \label{fig:usecase}
+\end{figure}
+
+사용자는 파일 삭제, 목록 조회, 파일 복원, 영구 삭제, 용량 설정 및 조회를 직접 실행한다. 모든 명령은 공통 잠금 획득과 미완료 작업 복구 검사를 포함한다. 수동 영구 삭제에는 사용자 확인이 필요하며, 오래된 항목 자동 정리는 한도가 활성화되고 사용량이 초과할 때 파일 삭제 유스케이스를 확장한다.
+
+\clearpage
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{sequence.pdf}
+  \caption{파일 삭제 및 용량 관리 시퀀스 다이어그램 (v3)}
+  \label{fig:sequence}
+\end{figure}
+사용자 명령을 받은 \texttt{main.c}는 잠금을 획득하고 이전 미완료 상태를 검사한다. 이후 파일 유형과 장치를 확인하고, 용량 제한이 활성화되어 있다면 사전 검증을 수행한다. 고유 ID와 DELETE\_PENDING 기록을 확보한 뒤 파일을 이동하고 ACTIVE 기록을 저장한다. 한도 초과 시 이전 항목을 정리한 후 잠금과 FD를 해제하여 결과를 반환한다.
+
+\clearpage
+\section{시스템 설계와 구현}
+\subsection{저장 구조 및 모듈 구성}
+SafeTrash는 외부 저장 서비스를 사용하지 않고 Linux 파일시스템의 사용자 전용 디렉터리에 파일 및 메타데이터를 저장한다.
+
+\begin{Verbatim}
+$HOME/.safetrash/       (0700)
+  .lock                 (0600, 공통 배타 잠금)
+  capacity              (0600, 선택적 용량 설정)
+  files/<ID>            (보관 파일)
+  info/<ID>.meta        (원래 절대 경로, 시각, 작업 상태)
+\end{Verbatim}
+
+메타데이터는 고정 헤더와 경로 길이, 경로 바이트를 포함하며 공백이나 개행이 있는 경로도 보존한다. ID는 난수를 기반으로 생성하고 \texttt{O\_CREAT|O\_EXCL} 예약을 이용하여 중복을 방지한다. 상태 갱신은 임시 파일에 기록한 뒤 \texttt{fsync} 및 \texttt{rename}으로 교체하는 방식으로 수행한다.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{p{28mm} X X}
+\toprule
+모듈 & 역할 & 주요 API/함수 \\
+\midrule
+main.c & 명령 파싱, 저장소 생성, 종료 처리 & mkdir, sigaction, cleanup \\
+trash.c & 삭제, 조회, 복원, 영구 삭제 & lstat, stat, rename, renameat2, unlink \\
+lock.c & 공통 배타 잠금 획득 및 해제 & open, fcntl, close \\
+metadata.c & 고유 ID, 상태 기록, 원자적 교체 & getrandom, mkstemp, fsync, rename \\
+recovery.c & 미완료 상태 검사, 복구 또는 경고 & opendir, metadata\_load, remove\_meta \\
+io.c & 부분 읽기/쓰기, EINTR, FD 처리 & read, write, fsync, close \\
+capacity.c & 용량 설정, 합산 및 오래된 항목 정리 & lstat, qsort, trash\_auto\_purge \\
+install.sh & 사용자 경로 빌드 및 설치 & make, install, mv \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{동시 실행 제어 및 자원 정리}
+모든 명령은 같은 .lock 파일에 \texttt{fcntl(F\_SETLKW)}로 쓰기 잠금을 획득한다. 하나의 공통 잠금으로 공유 저장소 접근을 직렬화하여 ID 및 기록·파일의 충돌을 방지한다. 작업이 끝나면 \texttt{F\_UNLCK}와 \texttt{close}로 자원을 정리한다. SIGINT와 SIGTERM 핸들러는 플래그만 설정하며 안전한 작업 경계에서 종료한다. \texttt{read}/\texttt{write}는 부분 입출력, EOF와 EINTR를 구분하여 처리한다.
+
+\clearpage
+\subsection{중단 복구 및 안전성}
+파일 이동과 메타데이터 저장은 하나의 원자적 연산으로 수행되지 않으므로 상태 기록을 먼저 저장한다. 재실행 시 파일 존재 여부에 따라 아래와 같이 기록을 정리하거나 정상 보관 상태로 되돌린다.
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{p{39mm} X X}
+\toprule
+상태 & 처리 흐름 & 재실행 복구 \\
+\midrule
+DELETE\_PENDING & 기록 저장 후 rename, 동기화 후 ACTIVE & 보관 파일이 있으면 ACTIVE로 전환; 원본이 그대로 있으면 미완료 기록 제거 \\
+RESTORE\_PENDING & 기록 저장 후 덮어쓰기 없는 이동, 기록 제거 & 보관 파일이 남아 있으면 ACTIVE; 복원 파일 존재 시 기록 제거 \\
+PURGE\_PENDING & 기록 저장 후 unlink 및 기록 제거 & 보관 파일이 남아 있으면 ACTIVE; 제거된 경우 미완료 기록 정리 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+손상되었거나 판단이 모호한 상태는 자동 제거하지 않고 보존·경고한다. 강제 종료 시 이미 영구 삭제된 파일을 복구하는 것은 불가능하므로 모든 작업을 이전 상태로 되돌리는 방식의 롤백과는 다르다. 이 프로젝트는 프로세스 중단 시 파일과 기록의 일관성을 확인하는 상태 기반 복구를 구현한다.
+
+\subsection{교수님 피드백에 따른 개선 기능}
+\textbf{설치 편의성.} \texttt{install.sh}는 일반 실행 파일을 빌드한 뒤 사용자 전용 경로에 설치한다. 재설치 시 기존 휴지통 파일은 유지하며, 시스템 전역 설정 또는 셸 설정을 변경하지 않는다.
+\begin{Verbatim}
+bash install.sh
+export PATH="$HOME/.local/bin:$PATH"
+safetrash --help
+\end{Verbatim}
+
+\textbf{용량 관리.} 기본값은 무제한이며 양의 정수 MiB 한도를 지정한 이후에만 자동 정리한다. 실제 보관 파일의 논리적 크기 합계를 계산한다.
+\begin{Verbatim}
+safetrash capacity
+safetrash capacity 100
+safetrash capacity off
+\end{Verbatim}
+신규 파일이 한도보다 크거나 저장소가 손상되면 이동 전에 거부한다. 이동 및 ACTIVE 저장 완료 후 한도를 초과하면 기존 항목의 삭제 시각(초, 나노초; 동률 시 ID)을 정렬해 오래된 항목부터 PURGE\_PENDING 경로로 영구 삭제한다. 새 항목은 정리 대상에서 제외된다. 현재 사용량보다 작은 한도 설정은 기존 파일을 보호하기 위해 거부한다. 정리 중 비정상 종료 시 다음 실행에서 기록을 복구하고 이후 정상 삭제에서 용량을 다시 검사한다.
+
+\clearpage
+\section{테스트 결과}
+\subsection{테스트 명세와 결과}
+2026년 12월 19일 v3에서 기존 15개 및 추가 8개 테스트를 실행하였다. \textbf{23개 중 PASS 22개, FAIL 0개, PARTIAL 1개, SKIP 0개}였다. 새로 추가한 TEST-16--23은 모두 통과했다. TEST-15는 권한 오류·원본 보존·재실행 잠금 확인에 성공했으나 검증 환경의 ptrace 제한으로 strace를 통한 FD 추적은 미완료이다. 따라서 완전 통과로 분류하지 않았다.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.28}
+\begin{longtable}{@{}p{14mm}p{16mm}>{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}p{33mm}>{\raggedright\arraybackslash}p{40mm}p{16mm}@{}}
+\toprule
+ID & 요구사항 & 수행 절차 & 기대 결과 & 실제 결과 & 결과 \\
+\midrule
+\endfirsthead
+\toprule
+ID & 요구사항 & 수행 절차 & 기대 결과 & 실제 결과 & 결과 \\
+\midrule
+\endhead
+\midrule
+\multicolumn{6}{r}{\footnotesize 다음 페이지에 계속} \\
+\endfoot
+\bottomrule
+\endlastfoot
+TEST-01 & REQ-01 & 파일 생성 후 delete 실행 & 원본 없음, 보관 파일 내용 일치 및 기록 생성 & 원본 없음, 바이너리 내용 일치, 메타데이터 생성; 공백·개행 경로 표시 확인 & PASS \\
+TEST-02 & REQ-02 & 두 파일 삭제 후 list 실행 & ID, 경로, 삭제 시각이 각각 표시됨 & 서로 다른 ID 2개, 원본 절대 경로와 UTC 삭제 시각 2개 출력 & PASS \\
+TEST-03 & REQ-03 & 삭제된 ID로 restore 실행 & 원본 내용 일치, 보관 파일과 기록 제거 & 원본 내용 일치, 보관 파일과 메타데이터 제거 & PASS \\
+TEST-04 & REQ-03 & 삭제 후 원래 위치에 새 파일 생성, restore 실행 & 오류 반환, 새 파일과 보관 파일 모두 유지 & 충돌 오류, 기존 파일·보관 파일 유지; 충돌 해소 후 복원 성공 & PASS \\
+TEST-05 & REQ-04 & purge ID 실행 후 y 입력 & 보관 파일 및 기록 제거 & y 입력 후 파일·기록 제거, 복원 거부 & PASS \\
+TEST-06 & REQ-04 & purge ID 실행 후 n 또는 EOF 입력 & 파일과 기록 유지 & n 및 EOF 입력 모두 취소; 파일·기록 유지 & PASS \\
+TEST-07 & REQ-05 & 두 터미널에서 다른 경로의 동일 이름 파일 delete & 서로 다른 ID, 두 내용 모두 보존 & 두 프로세스 성공, 서로 다른 ID, A/B 내용 보존 & PASS \\
+TEST-08 & REQ-06 & 테스트 빌드에서 rename 직후 SIGKILL, list 실행 & 이동된 파일이 ACTIVE로 복구되고 잠금 획득 가능 & rename 직후 SIGKILL; 재실행 목록 복구 및 원본 복원 성공 & PASS \\
+TEST-09 & REQ-06 & 복원 이동 직후 SIGKILL, list 실행 & 복원 파일 유지, 미완료 기록 정리 & 복원 이동 직후 SIGKILL; 원본 보존 및 기록 정리 & PASS \\
+TEST-10 & REQ-07 & 없는 경로 및 심볼릭 링크 delete & 오류 반환, 기존 데이터 유지 & 없는 경로·심볼릭 링크·디렉터리·잘못된 ID 거부, 원본 유지 & PASS \\
+TEST-11 & REQ-07 & 테스트 래퍼로 짧은 읽기·쓰기 및 EINTR 주입 & 전체 기록 정상 처리 또는 명시적 오류 & 3바이트 단위 읽기·쓰기 및 반복 EINTR 주입 후 삭제·목록·복원 성공 & PASS \\
+TEST-12 & REQ-07 & 잠금 대기 또는 작업 중 SIGTERM 전송 & 안전 경계에서 종료, 이후 잠금 획득 및 기록 검사 가능 & 잠금 대기 SIGTERM=143, 확인 대기 SIGINT=130; 이후 잠금·파일 정상 & PASS \\
+TEST-13 & REQ-07 & 다른 장치의 일반 파일 delete & 오류 반환, 원본 유지 & /dev/shm의 다른 장치 파일 거부, 원본 내용 유지 & PASS \\
+TEST-14 & REQ-06 & unlink 직후 SIGKILL, list 실행 & 보관 파일 없음, 미완료 기록 정리 & unlink 직후 SIGKILL; 재실행 후 기록 제거 확인 & PASS \\
+TEST-15 & REQ-07 & 쓰기 권한 없는 경로에서 작업, strace로 FD 확인 & 오류 보고, 열린 FD 정리 및 데이터 유지 & 권한 오류·원본 보존·재실행 잠금 확인 성공; 실행 환경의 ptrace 제한으로 FD 추적 미검증 & \textcolor{orange!70!black}{\footnotesize PARTIAL} \\
+TEST-16 & REQ-08 & 임시 PREFIX 설치 후 PATH에서 실행, 심볼릭 링크 목적지 검사 & 일반 CLI 실행 가능, 재설치 가능, 링크 거부 & 사용자 경로 설치·재설치, PATH 명령 실행, 심볼릭 링크 목적지 거부 및 휴지통 데이터 미변경 & PASS \\
+TEST-17 & REQ-09 & 기본값 조회, 한도 설정·해제, 낮은 한도 및 잘못된 값 입력 & 설정 영속 저장, 잘못된 입력 거부 & 기본 무제한, 한도 영속 저장·비활성화, 사용량 미만 설정·잘못된 입력 거부 & PASS \\
+TEST-18 & REQ-10 & 1 MiB 한도, 450,000바이트 파일 3개 순차 삭제 & 가장 오래된 항목만 제거, 900,000바이트 유지 & 1 MiB 초과 시 가장 먼저 삭제된 항목 1개 영구 삭제; 나머지 내용·복원 정상 & PASS \\
+TEST-19 & REQ-10 & 1 MiB 한도에 1,048,577바이트 파일 삭제 요청 & 원본 및 기존 보관 파일 유지 & 한도 초과 단일 파일 거부; 원본 및 기존 보관 파일 모두 유지 & PASS \\
+TEST-20 & REQ-09,
+10 & 정확히 1 MiB 채운 뒤 1 MiB 파일 삭제, off 설정 & 경계에서는 유지, 초과 시 2개 정리, off 상태 유지 & 한도와 같은 사용량은 유지; 추가 파일로 초과 시 오래된 두 항목 정리; off 전환 후 자동 삭제 없음 & PASS \\
+TEST-21 & REQ-05,
+10 & 1 MiB 한도, 700,000바이트 파일 2개 동시 삭제 & 직렬화, 한도 이내, 보관 파일·기록 일치 & 동시 삭제 2건 직렬화, 최종 한도 이내, 파일과 메타데이터 일치 & PASS \\
+TEST-22 & REQ-06,
+10 & 자동 purge unlink 직후 SIGKILL 후 list 및 restore & 미완료 기록 복구, 신규 보관 파일 복원 정상 & 자동 정리 중 강제 종료, PURGE\_PENDING 복구 및 신규 파일 원본 복원 성공 & PASS \\
+TEST-23 & REQ-07,
+10 & 고아 파일 생성 및 설정 손상 후 delete & 자동 삭제와 이동 거부, 기존 데이터 유지 & 고아 파일·손상 설정 발견 시 자동 영구 삭제 차단 및 원본 보존 & PASS \\
+\end{longtable}
+\endgroup
+
+\clearpage
+\subsection{시연 상황별 결과}
+\setlength{\intextsep}{5pt}
+아래 화면은 2026년 12월 14일 기존 v2 발표자료에 저장된 실제 터미널 캡처이다. 동일한 기본 기능은 v3에서 재검증하였으며 최신 결과는 위의 테스트 표와 \texttt{tests/demo\_log.txt}에 기록하였다.
+
+\paragraph{정상 실행과 결과 검증 (TEST-01--03)}
+파일을 휴지통으로 이동하고 목록의 고유 ID를 이용해 복원하였다. \texttt{ls}와 \texttt{cat}으로 원래 경로와 내용을 확인하고 목록에서 해당 항목이 사라진 것을 확인했다.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.80\linewidth]{demo_normal.png}
+\caption{목록 조회 및 복원 후 파일 내용 확인 (v2 실제 시연)}
+\end{figure}
+
+\paragraph{잘못된 입력 및 복원 충돌 (TEST-04, TEST-10)}
+복원할 위치에 새 파일을 생성한 뒤 복원을 요청하면 File exists 오류가 출력되고 새 파일과 보관 파일이 유지된다. v3 자동 테스트에서는 존재하지 않는 경로, 디렉터리, 심볼릭 링크 및 잘못된 ID 역시 거부하였다.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.80\linewidth]{demo_invalid.png}
+\caption{복원 대상 경로 충돌 및 데이터 보존 (v2 실제 시연)}
+\end{figure}
+
+\clearpage
+\paragraph{동시 실행 (TEST-07, TEST-21)}
+서로 다른 폴더에 있는 동일 이름의 파일을 동시에 삭제하였다. 공통 잠금을 이용해 공유 저장소 접근을 직렬화하고 서로 다른 ID를 발급하여 각각의 파일 내용이 보존됨을 확인했다. v3에서는 용량 제한을 활성화한 동시 삭제도 검증하였다.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.80\linewidth]{demo_concurrent.png}
+\caption{두 삭제 명령의 동시 실행 및 서로 다른 ID 확인 (v2 실제 시연)}
+\end{figure}
+
+\paragraph{실행 중 중단 및 상태 복구 (TEST-08, TEST-09, TEST-14, TEST-22)}
+테스트용 빌드에서 파일 이동 직후 강제로 종료하고 목록 조회를 실행하였다. 미완료 상태를 검사하여 보관 파일을 목록에 복구하고, 이후 원래 위치로 복원할 수 있음을 확인했다. v3에서는 자동 영구 삭제 중 강제 종료 시 기록 정리와 신규 파일 복원도 검증했다.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.80\linewidth]{demo_recovery.png}
+\caption{강제 종료 및 다음 실행의 상태 복구 (v2 실제 시연)}
+\end{figure}
+
+\clearpage
+\subsection{피드백 반영 기능 검증}
+추가 시연은 개인 데이터와 분리된 임시 HOME에서 수행하였다. 설치 스크립트로 프로그램을 설치하여 \texttt{safetrash --help}를 실행하고, 휴지통 제한을 1 MiB로 지정한 뒤 450,000바이트 파일을 세 번 순서대로 삭제했다. 세 번째 파일을 보관하면서 가장 오래된 항목이 자동 영구 삭제되어 두 파일만 남았다. 다음은 v3 시연 로그의 한도 설정 및 세 번째 파일 삭제 결과이다(중간 명령 생략).
+
+\begin{Verbatim}
++ safetrash capacity 1
+Used: 0 bytes (0 items)
+Limit: 1048576 bytes
+...
++ safetrash delete newest.txt
+Auto-purged ID: aaaf8e2087618301cca8c0f2ce44e148 (450000 bytes)
+Deleted ID: 2889bdbdd1b9a1211f9f5c3ce6b45469
++ safetrash capacity
+Used: 900000 bytes (2 items)
+Limit: 1048576 bytes
+\end{Verbatim}
+
+가장 오래된 항목만 정리되고 새 파일과 중간 파일은 유지되었으며, 최종 사용량이 한도 이내임을 확인했다. 한도보다 큰 파일, 잘못된 설정, 동시 실행, 손상된 기록, 자동 정리 중 강제 종료에 대한 추가 예외 테스트도 통과했다.
+
+\section{결론}
+SafeTrash는 Linux 시스템 호출과 파일 기반 상태 기록을 이용하여 삭제 파일 복원, 영구 삭제, 공유 저장소 접근 제어 및 상태 기반 중단 복구를 구현한 명령행 도구이다. 교수님 피드백을 반영하여 사용자 단위 설치와 선택적 용량 관리 기능을 추가했다. 추가 테스트 8개는 모두 통과했으며 기존 기능의 회귀 검증에서도 실패는 없었다. 단, FD 추적 검증 1개는 실행 환경의 제한으로 부분 통과에 해당한다.
+
+현재 구현은 동일 파일시스템의 일반 파일만 지원하고, 외부 프로그램에 의한 직접 변경이나 실제 전원 장애를 완전히 보장하지 않는다. 용량 제한은 파일의 논리적 크기 기준이며 디스크의 실제 물리 사용량을 보장하지 않는다. 중단 시 한도를 일시적으로 초과할 수 있고 이미 영구 삭제된 파일은 복원되지 않는다.
+
+향후에는 다른 파일시스템·디렉터리 지원, 사용자 정책에 따른 보존 기간 설정, 실제 디스크 사용량 기반 관리, 허용된 환경에서의 FD 추적 및 장애 복구 검증 범위 확대를 고려할 수 있다.
+
+\appendix
+\section{저장소}
+\begin{itemize}
+  \item GitHub 저장소: \url{https://github.com/xxxxywww/SafeTrash}
+  \item 실행 절차 및 환경: README.md
+  \item 명세 및 시나리오: docs/ ; 기존 발표자료: slides/ (v2 PPTX)
+  \item 시연 절차: DEMO\_GUIDE.md ; 테스트·시연 로그: tests/
+\end{itemize}
+\end{document}
